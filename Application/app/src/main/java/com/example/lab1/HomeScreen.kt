@@ -165,7 +165,9 @@ fun HomeScreen(
         if (uiState.schedules.isEmpty()) {
             item { Text("Nothing scheduled today") }
         } else {
-            items(uiState.schedules, key = { it.id }) { schedule ->
+            // A kulcsoknak az egész listában egyedieknek kell lenniük: a schedule és a habit id-ja
+            // ütközhet (mindkettő lehet 1), ezért előtagot kapnak
+            items(uiState.schedules, key = { "schedule-${it.id}" }) { schedule ->
                 ScheduleCard(schedule, onClick = { onScheduleClick(schedule.id) })
             }
         }
@@ -176,7 +178,7 @@ fun HomeScreen(
         if (uiState.habits.isEmpty()) {
             item { Text("No habits yet") }
         } else {
-            items(uiState.habits, key = { it.id }) { habit ->
+            items(uiState.habits, key = { "habit-${it.id}" }) { habit ->
                 HabitCard(habit)
             }
         }
