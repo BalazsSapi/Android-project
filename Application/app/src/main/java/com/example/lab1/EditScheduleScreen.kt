@@ -16,7 +16,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.lab1.network.ScheduleRepository
-import com.example.lab1.network.models.ParticipantDto
 import com.example.lab1.network.models.UpdateScheduleRequest
 import com.example.lab1.utils.DateTimeUtils
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -34,7 +33,6 @@ data class EditScheduleUiState(
     val durationMinutes: String = "",
     val status: String = STATUS_PLANNED,
     val notes: String = "",
-    val participants: List<ParticipantDto> = emptyList(),
     val isSaving: Boolean = false,
     val error: String? = null,
     val isSaved: Boolean = false
@@ -55,7 +53,6 @@ class EditScheduleViewModel(application: Application) : AndroidViewModel(applica
 
     private var scheduleId: Long = -1L
     private var loaded = false
-    private var originalParticipantIds: List<Long> = emptyList()
 
     // Az adatok csak egyszer töltődnek be, hogy pl. képernyőforgatás ne írja felül a szerkesztést
     fun load(id: Long) {
@@ -66,7 +63,6 @@ class EditScheduleViewModel(application: Application) : AndroidViewModel(applica
             scheduleRepository.getScheduleById(id)
                 .onSuccess { schedule ->
                     loaded = true
-                    originalParticipantIds = schedule.participants.map { it.id }
 
                     val startIso = schedule.startTime
                     val duration = schedule.durationMinutes
@@ -89,8 +85,7 @@ class EditScheduleViewModel(application: Application) : AndroidViewModel(applica
                             endTime = endText,
                             durationMinutes = duration?.toString().orEmpty(),
                             status = schedule.status ?: EditScheduleUiState.STATUS_PLANNED,
-                            notes = schedule.notes.orEmpty(),
-                            participants = schedule.participants
+                            notes = schedule.notes.orEmpty()
                         )
                     }
                 }
@@ -146,12 +141,6 @@ class EditScheduleViewModel(application: Application) : AndroidViewModel(applica
         _uiState.update { it.copy(notes = value, error = null) }
     }
 
-    fun onRemoveParticipant(id: Long) {
-        _uiState.update { state ->
-            state.copy(participants = state.participants.filter { it.id != id }, error = null)
-        }
-    }
-
     fun save() {
         val state = _uiState.value
         if (state.isSaving) return
@@ -174,9 +163,6 @@ class EditScheduleViewModel(application: Application) : AndroidViewModel(applica
         val startIso = DateTimeUtils.buildIsoDateTime(state.date, state.startTime)
         val endIso = state.endTime.takeIf { it.isNotBlank() }
             ?.let { DateTimeUtils.buildIsoDateTime(state.date, it) }
-        // A résztvevők listáját csak akkor küldjük, ha változott
-        val participantIds = state.participants.map { it.id }.takeIf { it != originalParticipantIds }
-
         _uiState.update { it.copy(isSaving = true, error = null) }
 
         viewModelScope.launch {
@@ -187,8 +173,7 @@ class EditScheduleViewModel(application: Application) : AndroidViewModel(applica
                     endTime = endIso,
                     durationMinutes = duration,
                     status = state.status,
-                    notes = state.notes.trim(),
-                    participantIds = participantIds
+                    notes = state.notes.trim()
                 )
             )
                 .onSuccess {
@@ -291,25 +276,6 @@ fun EditScheduleScreen(
                     onClick = { viewModel.onStatusChange(status) },
                     label = { Text(status) }
                 )
-            }
-        }
-
-        // Résztvevők: itt eltávolíthatók (hozzáadás nincs, lásd a megjegyzést a végén)
-        Text("Partners", style = MaterialTheme.typography.titleSmall)
-        if (uiState.participants.isEmpty()) {
-            Text("No partners", style = MaterialTheme.typography.bodySmall)
-        } else {
-            uiState.participants.forEach { participant ->
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(participant.name ?: participant.email ?: "User #${participant.id}")
-                    TextButton(onClick = { viewModel.onRemoveParticipant(participant.id) }) {
-                        Text("Remove")
-                    }
-                }
             }
         }
 

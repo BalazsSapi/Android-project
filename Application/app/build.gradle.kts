@@ -62,8 +62,9 @@ dependencies {
     implementation(libs.retrofit.kotlinx.serialization)       // lets Retrofit (de)serialize JSON
     implementation(libs.okhttp.logging.interceptor)           // logs requests/responses to Logcat
 
-    // Képek betöltése URL-ből (kategória ikonok, profilkép)
+    // Képek betöltése URL-ből (kategória ikonok, profilkép), SVG támogatással
     implementation(libs.coil.compose)
+    implementation(libs.coil.svg)
 
     testImplementation(libs.junit)
     androidTestImplementation(libs.androidx.junit)

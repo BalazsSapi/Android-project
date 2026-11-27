@@ -11,6 +11,8 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -30,8 +32,11 @@ private const val LOCAL_NETWORK_PERMISSION = "android.permission.ACCESS_LOCAL_NE
 
 class MainActivity : ComponentActivity() {
 
-    // A splash addig marad, amíg az auto-login ellenőrzés (és a minimális megjelenítési idő) tart
+    // Az animált splash addig látszik, amíg az auto-login ellenőrzés (és a minimális idő) tart
     private var isLoading by mutableStateOf(true)
+
+    // Az animált splash alján megjelenő állapotüzenet
+    private var splashMessage by mutableStateOf("Munkamenet ellenőrzése…")
 
     private val requestLocalNetworkPermission =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -54,11 +59,15 @@ class MainActivity : ComponentActivity() {
 
         requestLocalNetworkPermissionIfNeeded()
 
-        // 2. A splash látszik, amíg a betöltés tart: minimális idő + auto-login ellenőrzés
+        // 2. A töltést (minimális idő + auto-login ellenőrzés) az animált Compose splash mutatja,
+        // ezért a rendszer splash csak az első képkockáig marad, utána a fade-out animáció váltja át
+        splashScreen.setKeepOnScreenCondition { false }
+
         if (savedInstanceState == null) {
             lifecycleScope.launch {
-                val minDisplayTime = async { delay(1500L) } // minimális megjelenítési idő
+                val minDisplayTime = async { delay(2800L) } // az animációnak végig kell futnia
                 autoLogin()
+                delay(700L) // az állapotüzenet legyen olvasható
                 minDisplayTime.await()
                 isLoading = false
             }
@@ -66,7 +75,6 @@ class MainActivity : ComponentActivity() {
             // Újraindítás (pl. forgatás): a session már ellenőrizve volt
             isLoading = false
         }
-        splashScreen.setKeepOnScreenCondition { isLoading }
 
         // 3. Fade-out animáció kilépéskor
         splashScreen.setOnExitAnimationListener { splashScreenViewProvider ->
@@ -81,9 +89,18 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             Lab1Theme {
-                // A navigáció az ellenőrzés után indul, így a start destination már a friss session alapján dől el
-                if (!isLoading) {
-                    AppNavGraph()
+                // A navigáció az animált splash után indul (crossfade), így a start destination
+                // már a friss session alapján dől el
+                Crossfade(
+                    targetState = isLoading,
+                    animationSpec = tween(500),
+                    label = "splashToApp"
+                ) { loading ->
+                    if (loading) {
+                        AnimatedSplash(message = splashMessage)
+                    } else {
+                        AppNavGraph()
+                    }
                 }
             }
         }
@@ -93,11 +110,15 @@ class MainActivity : ComponentActivity() {
     // Ha nincs érvényes session vagy a frissítés sikertelen, a session törlődik, és a Login képernyő jön.
     private suspend fun autoLogin() {
         val sessionManager = SessionManager.getInstance(applicationContext)
-        if (!sessionManager.isLoggedIn) return
+        if (!sessionManager.isLoggedIn) {
+            splashMessage = "Üdv a Progr3SS-ben!"
+            return
+        }
 
         val refreshToken = sessionManager.refreshToken
         if (refreshToken.isNullOrBlank()) {
             sessionManager.clear()
+            splashMessage = "A munkamenet lejárt, jelentkezz be újra"
             return
         }
 
@@ -105,11 +126,17 @@ class MainActivity : ComponentActivity() {
             .onSuccess { tokens ->
                 if (tokens.accessToken.isNullOrBlank()) {
                     sessionManager.clear()
+                    splashMessage = "A munkamenet lejárt, jelentkezz be újra"
                 } else {
                     sessionManager.updateTokens(tokens.accessToken, tokens.refreshToken ?: refreshToken)
+                    val name = sessionManager.username
+                    splashMessage = if (name.isNullOrBlank()) "Üdv újra!" else "Üdv újra, $name!"
                 }
             }
-            .onFailure { sessionManager.clear() }
+            .onFailure {
+                sessionManager.clear()
+                splashMessage = "A munkamenet lejárt, jelentkezz be újra"
+            }
     }
 
     private fun requestLocalNetworkPermissionIfNeeded() {

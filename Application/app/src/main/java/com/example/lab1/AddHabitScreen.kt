@@ -33,6 +33,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
 import com.example.lab1.network.HabitRepository
 import com.example.lab1.network.models.HabitCategory
+import com.example.lab1.utils.AppImageLoader
 import com.example.lab1.utils.ImageUrls
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -219,6 +220,7 @@ fun AddHabitScreen(
                             AsyncImage(
                                 model = iconUrl,
                                 contentDescription = null,
+                                imageLoader = AppImageLoader.get(context),
                                 modifier = Modifier.size(18.dp)
                             )
                         }

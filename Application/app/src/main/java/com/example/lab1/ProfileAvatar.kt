@@ -17,10 +17,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.Dp
 import coil.compose.AsyncImage
 import com.example.lab1.network.models.ProfileDto
+import com.example.lab1.utils.AppImageLoader
 import com.example.lab1.utils.ImageUrls
 
 // Kör alakú profilkép: URL-ből, base64-ből, vagy a név kezdőbetűje, ha nincs kép
@@ -50,6 +52,7 @@ fun ProfileAvatar(
             AsyncImage(
                 model = imageUrl,
                 contentDescription = "Profile photo",
+                imageLoader = AppImageLoader.get(LocalContext.current),
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize()
             )
