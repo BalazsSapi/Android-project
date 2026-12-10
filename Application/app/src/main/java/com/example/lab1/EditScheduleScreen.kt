@@ -23,7 +23,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.util.Locale
 
+// [Edit Schedule 4] Állapot: szerkeszthető mezők (HH:mm idők, időtartam, státusz, jegyzet) és jelzők.
 data class EditScheduleUiState(
     val isLoading: Boolean = true,
     val habitName: String = "",
@@ -44,6 +46,7 @@ data class EditScheduleUiState(
     }
 }
 
+// [Edit Schedule 5] A ViewModel: betöltés, az idő-mezők szinkronja, mentés.
 class EditScheduleViewModel(application: Application) : AndroidViewModel(application) {
 
     private val scheduleRepository = ScheduleRepository()
@@ -55,7 +58,9 @@ class EditScheduleViewModel(application: Application) : AndroidViewModel(applica
     private var loaded = false
 
     // Az adatok csak egyszer töltődnek be, hogy pl. képernyőforgatás ne írja felül a szerkesztést
+    // [Edit Schedule 7] A schedule betöltése: GET /schedule/{id}, majd az űrlap mezőinek kitöltése.
     fun load(id: Long) {
+        // [Edit Schedule 8] Csak egyszer tölt: pl. képernyőforgatás ne írja felül a szerkesztés alatt álló értékeket.
         if (loaded) return
         scheduleId = id
         _uiState.update { it.copy(isLoading = true, error = null) }
@@ -67,6 +72,7 @@ class EditScheduleViewModel(application: Application) : AndroidViewModel(applica
                     val startIso = schedule.startTime
                     val duration = schedule.durationMinutes
                     // Ha nincs end_time, a kezdésből és az időtartamból számoljuk
+                    // [Edit Schedule 9] Ha nincs end_time, a kezdésből és az időtartamból számoljuk.
                     val endText = when {
                         !schedule.endTime.isNullOrBlank() -> DateTimeUtils.formatTime(schedule.endTime)
                         startIso != null && duration != null ->
@@ -101,6 +107,7 @@ class EditScheduleViewModel(application: Application) : AndroidViewModel(applica
     }
 
     // "HH:mm" -> percek
+    // [Edit Schedule 10] HH:mm szöveg -> percek éjfél óta (összehasonlításhoz és számoláshoz).
     private fun minutesOf(time: String): Int? {
         val parts = time.split(":")
         val hour = parts.getOrNull(0)?.toIntOrNull() ?: return null
@@ -109,6 +116,7 @@ class EditScheduleViewModel(application: Application) : AndroidViewModel(applica
     }
 
     // Ha a kezdés és a vég is érvényes, az időtartam automatikusan követi őket
+    // [Edit Schedule 11] Kezdés vagy vég változásakor: időtartam = vég - kezdés (ha érvényes).
     private fun syncDuration(state: EditScheduleUiState): EditScheduleUiState {
         val start = minutesOf(state.startTime)
         val end = minutesOf(state.endTime)
@@ -119,28 +127,57 @@ class EditScheduleViewModel(application: Application) : AndroidViewModel(applica
         }
     }
 
-    fun onStartTimeChange(value: String) {
-        _uiState.update { syncDuration(it.copy(startTime = value, error = null)) }
+    // Fordított irány: az end time = start time + duration (éjfélen átnyúlva 24 órával körbefordul)
+    // [Edit Schedule 12] Időtartam változásakor: vég = kezdés + időtartam (24 órán belül körbefordul).
+    private fun syncEndTime(state: EditScheduleUiState): EditScheduleUiState {
+        val start = minutesOf(state.startTime)
+        val duration = state.durationMinutes.toIntOrNull()
+        if (start == null || duration == null || duration <= 0) return state
+
+        val end = (start + duration) % (24 * 60)
+        return state.copy(endTime = String.format(Locale.US, "%02d:%02d", end / 60, end % 60))
     }
 
+    // [Edit Schedule 14] Új kezdés: ha a régi vég utánra esik, az időtartam marad és a vég tolódik; egyébként az
+    //     időtartam számolódik újra.
+    fun onStartTimeChange(value: String) {
+        _uiState.update { current ->
+            val updated = current.copy(startTime = value, error = null)
+            val start = minutesOf(updated.startTime)
+            val end = minutesOf(updated.endTime)
+            if (start != null && end != null && end <= start) {
+                // Az új kezdés a régi vég után van: az időtartam marad, a vég tolódik utána
+                syncEndTime(updated)
+            } else {
+                syncDuration(updated)
+            }
+        }
+    }
+
+    // [Edit Schedule 16] Új vég: az időtartam = vég - kezdés.
     fun onEndTimeChange(value: String) {
         _uiState.update { syncDuration(it.copy(endTime = value, error = null)) }
     }
 
+    // [Edit Schedule 18] Új időtartam (csak számjegy): a vég = kezdés + időtartam.
     fun onDurationChange(value: String) {
         if (value.all { it.isDigit() }) {
-            _uiState.update { it.copy(durationMinutes = value, error = null) }
+            // Az időtartam változásakor az end time is követi: start + duration
+            _uiState.update { syncEndTime(it.copy(durationMinutes = value, error = null)) }
         }
     }
 
+    // [Edit Schedule 21] A választott státusz mentése az állapotba.
     fun onStatusChange(value: String) {
         _uiState.update { it.copy(status = value, error = null) }
     }
 
+    // [Edit Schedule 22] Jegyzet változás.
     fun onNotesChange(value: String) {
         _uiState.update { it.copy(notes = value, error = null) }
     }
 
+    // [Edit Schedule 24] A mentés menete: validálás, ISO időbélyegek, PATCH hívás.
     fun save() {
         val state = _uiState.value
         if (state.isSaving) return
@@ -148,10 +185,15 @@ class EditScheduleViewModel(application: Application) : AndroidViewModel(applica
         val duration = state.durationMinutes.toIntOrNull()
         val start = minutesOf(state.startTime)
         val end = minutesOf(state.endTime)
+        // Éjfélen átnyúló szakasz: a vég "kisebb", mint a kezdés, de pontosan start + duration (24 órán belül)
+        // [Edit Schedule 25] Éjfélen átnyúló szakasz: a vég számilag kisebb a kezdésnél, de pontosan kezdés +
+        //     időtartam.
+        val wrapsMidnight = start != null && end != null && duration != null &&
+            end <= start && end == (start + duration) % (24 * 60)
         val validationError = when {
             state.startTime.isBlank() -> "Choose a start time"
             duration == null || duration <= 0 -> "Duration must be at least 1 minute"
-            state.endTime.isNotBlank() && start != null && end != null && end <= start ->
+            state.endTime.isNotBlank() && start != null && end != null && end <= start && !wrapsMidnight ->
                 "End time must be after the start time"
             else -> null
         }
@@ -160,12 +202,20 @@ class EditScheduleViewModel(application: Application) : AndroidViewModel(applica
             return
         }
 
+        // [Edit Schedule 26] A helyi idők UTC ISO szöveggé alakítása; éjfél utáni végnél a kezdéshez adjuk az
+        //     időtartamot.
         val startIso = DateTimeUtils.buildIsoDateTime(state.date, state.startTime)
-        val endIso = state.endTime.takeIf { it.isNotBlank() }
-            ?.let { DateTimeUtils.buildIsoDateTime(state.date, it) }
+        val endIso = when {
+            state.endTime.isBlank() -> null
+            // Éjfél után ér véget: a kezdéshez adjuk hozzá az időtartamot
+            wrapsMidnight -> DateTimeUtils.addMinutesToIso(startIso, duration ?: 0)
+            else -> DateTimeUtils.buildIsoDateTime(state.date, state.endTime)
+        }
         _uiState.update { it.copy(isSaving = true, error = null) }
 
         viewModelScope.launch {
+            // [Edit Schedule 27] Hívás: ScheduleRepository.updateSchedule -> PATCH /schedule/{id} (idők, időtartam,
+            //     státusz, jegyzet).
             scheduleRepository.updateSchedule(
                 scheduleId,
                 UpdateScheduleRequest(
@@ -191,12 +241,14 @@ class EditScheduleViewModel(application: Application) : AndroidViewModel(applica
     }
 }
 
+// [Edit Schedule 19] A választható státuszok: Planned, Skipped, Completed.
 private val statusOptions = listOf(
     EditScheduleUiState.STATUS_PLANNED,
     EditScheduleUiState.STATUS_SKIPPED,
     EditScheduleUiState.STATUS_COMPLETED
 )
 
+// [Edit Schedule 3] Schedule szerkesztő: kezdés, vég, időtartam, státusz, jegyzet.
 @Composable
 fun EditScheduleScreen(
     scheduleId: Long,
@@ -207,8 +259,10 @@ fun EditScheduleScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
+    // [Edit Schedule 6] Megnyitáskor betölti a schedule-t.
     LaunchedEffect(scheduleId) { viewModel.load(scheduleId) }
 
+    // [Edit Schedule 28] Mentés után toast, majd onSaved: vissza a részletekhez, ami újratölt.
     LaunchedEffect(uiState.isSaved) {
         if (uiState.isSaved) {
             Toast.makeText(context, "Schedule updated", Toast.LENGTH_SHORT).show()
@@ -247,12 +301,14 @@ fun EditScheduleScreen(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            // [Edit Schedule 13] Start gomb: időválasztó.
             OutlinedButton(
                 onClick = { showTimePicker(context, uiState.startTime, viewModel::onStartTimeChange) },
                 modifier = Modifier.weight(1f)
             ) {
                 Text("Start: ${uiState.startTime.ifBlank { "--:--" }}")
             }
+            // [Edit Schedule 15] End gomb: időválasztó.
             OutlinedButton(
                 onClick = { showTimePicker(context, uiState.endTime, viewModel::onEndTimeChange) },
                 modifier = Modifier.weight(1f)
@@ -261,6 +317,7 @@ fun EditScheduleScreen(
             }
         }
 
+        // [Edit Schedule 17] Időtartam mező: gépelés közben a vég automatikusan követi.
         OutlinedTextField(
             value = uiState.durationMinutes,
             onValueChange = viewModel::onDurationChange,
@@ -270,6 +327,7 @@ fun EditScheduleScreen(
 
         Text("Status", style = MaterialTheme.typography.titleSmall)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            // [Edit Schedule 20] Státusz chipek: egyszerre egy választható.
             statusOptions.forEach { status ->
                 FilterChip(
                     selected = uiState.status == status,
@@ -297,6 +355,7 @@ fun EditScheduleScreen(
             ) {
                 Text("Cancel")
             }
+            // [Edit Schedule 23] Save gomb: a mentés indítása.
             Button(
                 onClick = viewModel::save,
                 enabled = !uiState.isSaving && !uiState.isLoading,

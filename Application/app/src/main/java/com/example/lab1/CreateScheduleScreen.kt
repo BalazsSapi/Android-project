@@ -46,6 +46,8 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
 
+// [Create Schedule 3] Állapot: választott habit, dátum, idő, időtartam, ismétlés (és custom napok), jegyzet,
+//     jelzők.
 data class CreateScheduleUiState(
     val habits: List<HabitResponse> = emptyList(),
     val selectedHabitId: Long? = null,
@@ -71,6 +73,7 @@ data class CreateScheduleUiState(
     }
 }
 
+// [Create Schedule 4] A ViewModel tölti a habiteket, tárolja az űrlapot és küldi a megfelelő végpontra.
 class CreateScheduleViewModel(application: Application) : AndroidViewModel(application) {
 
     private val habitRepository = HabitRepository()
@@ -79,9 +82,11 @@ class CreateScheduleViewModel(application: Application) : AndroidViewModel(appli
     private val _uiState = MutableStateFlow(CreateScheduleUiState())
     val uiState: StateFlow<CreateScheduleUiState> = _uiState.asStateFlow()
 
+    // [Create Schedule 6] A habitek betöltése; az első lesz alapból kiválasztva.
     fun loadHabits() {
         _uiState.update { it.copy(isLoading = true, error = null) }
         viewModelScope.launch {
+            // [Create Schedule 7] Hívás: HabitRepository.getHabits -> GET /habit.
             habitRepository.getHabits()
                 .onSuccess { habits ->
                     _uiState.update { state ->
@@ -104,28 +109,34 @@ class CreateScheduleViewModel(application: Application) : AndroidViewModel(appli
         }
     }
 
+    // [Create Schedule 9] A kiválasztott habit azonosítójának mentése.
     fun onHabitSelected(id: Long) {
         _uiState.update { it.copy(selectedHabitId = id, error = null) }
     }
 
+    // [Create Schedule 12] A választott dátum mentése az állapotba.
     fun onDateChange(value: String) {
         _uiState.update { it.copy(date = value, error = null) }
     }
 
+    // [Create Schedule 15] A kezdési idő mentése az állapotba.
     fun onStartTimeChange(value: String) {
         _uiState.update { it.copy(startTime = value, error = null) }
     }
 
+    // [Create Schedule 16] Időtartam: csak számjegyeket enged be.
     fun onDurationChange(value: String) {
         if (value.all { it.isDigit() }) {
             _uiState.update { it.copy(durationMinutes = value, error = null) }
         }
     }
 
+    // [Create Schedule 19] Az ismétlési minta mentése; ez dönti el, melyik végpont hívódik.
     fun onRepeatPatternChange(value: String) {
         _uiState.update { it.copy(repeatPattern = value, error = null) }
     }
 
+    // [Create Schedule 22] Egy nap be- vagy kikapcsolása a kiválasztott napok között.
     fun onDayToggled(day: Int) {
         _uiState.update { state ->
             val days = if (day in state.selectedDays) state.selectedDays - day else state.selectedDays + day
@@ -133,16 +144,20 @@ class CreateScheduleViewModel(application: Application) : AndroidViewModel(appli
         }
     }
 
+    // [Create Schedule 23] A hetek száma (csak számjegy).
     fun onNumberOfWeeksChange(value: String) {
         if (value.all { it.isDigit() }) {
             _uiState.update { it.copy(numberOfWeeks = value, error = null) }
         }
     }
 
+    // [Create Schedule 24] Jegyzet változás (opcionális).
     fun onNotesChange(value: String) {
         _uiState.update { it.copy(notes = value, error = null) }
     }
 
+    // [Create Schedule 27] A mentés menete: validálás, ISO időbélyegek, végpont kiválasztása az ismétlés alapján,
+    //     hívás.
     fun createSchedule() {
         val state = _uiState.value
         if (state.isSaving) return
@@ -150,6 +165,8 @@ class CreateScheduleViewModel(application: Application) : AndroidViewModel(appli
         val duration = state.durationMinutes.toIntOrNull()
         val weeks = state.numberOfWeeks.toIntOrNull()
         val isCustomDays = state.repeatPattern == CreateScheduleUiState.REPEAT_CUSTOM
+        // [Create Schedule 28] Validálás: habit, dátum, kezdési idő, pozitív időtartam, custom esetén legalább egy nap
+        //     és pozitív hetek száma.
         val validationError = when {
             state.selectedHabitId == null -> "Choose a habit"
             state.date.isBlank() -> "Choose a date"
@@ -164,6 +181,8 @@ class CreateScheduleViewModel(application: Application) : AndroidViewModel(appli
             return
         }
 
+        // [Create Schedule 29] A helyi dátum+idő UTC ISO szöveggé alakítása (ezt várja a backend); a végidő = kezdés +
+        //     időtartam.
         val startIso = DateTimeUtils.buildIsoDateTime(state.date, state.startTime)
         val endIso = DateTimeUtils.addMinutesToIso(startIso, duration!!)
         val notes = state.notes.trim().ifBlank { null }
@@ -171,8 +190,11 @@ class CreateScheduleViewModel(application: Application) : AndroidViewModel(appli
         _uiState.update { it.copy(isSaving = true, error = null) }
 
         viewModelScope.launch {
+            // [Create Schedule 32] Végpont választás az ismétlés szerint: none -> custom, custom -> weekdays, minden más
+            //     -> recurring.
             val result = when (state.repeatPattern) {
                 // Egyszeri: POST /schedule/custom
+                // [Create Schedule 33] Egyszeri schedule: POST /schedule/custom.
                 CreateScheduleUiState.REPEAT_NONE -> scheduleRepository.createCustomSchedule(
                     habitId = state.selectedHabitId!!,
                     date = state.date,
@@ -183,6 +205,7 @@ class CreateScheduleViewModel(application: Application) : AndroidViewModel(appli
                 ).map { listOf(it) }
 
                 // Egyedi napok: POST /schedule/recurring/weekdays
+                // [Create Schedule 36] Egyedi napok: POST /schedule/recurring/weekdays.
                 CreateScheduleUiState.REPEAT_CUSTOM -> scheduleRepository.createWeekdaySchedule(
                     habitId = state.selectedHabitId!!,
                     startTime = startIso,
@@ -194,6 +217,7 @@ class CreateScheduleViewModel(application: Application) : AndroidViewModel(appli
                 )
 
                 // Napi / hétköznapi / hétvégi: POST /schedule/recurring
+                // [Create Schedule 39] Napi, hétköznapi vagy hétvégi ismétlés: POST /schedule/recurring.
                 else -> scheduleRepository.createRecurringSchedule(
                     habitId = state.selectedHabitId!!,
                     startTime = startIso,
@@ -221,6 +245,7 @@ class CreateScheduleViewModel(application: Application) : AndroidViewModel(appli
     }
 }
 
+// [Create Schedule 11] A platform DatePickerDialog-ja; a választott napot yyyy-MM-dd szövegként adja vissza.
 internal fun showDatePicker(
     context: Context,
     currentDate: String,
@@ -250,6 +275,8 @@ internal fun showDatePicker(
 }
 
 // A schedule szerkesztő képernyő is ezt használja, ezért nem private
+// [Create Schedule 14] A platform TimePickerDialog-ja 24 órás formátumban; HH:mm szöveget ad vissza. Az Edit
+//     Schedule is használja.
 internal fun showTimePicker(
     context: Context,
     currentTime: String,
@@ -273,6 +300,8 @@ internal fun showTimePicker(
 }
 
 // Backendnek küldött érték és a megjelenített felirat
+// [Create Schedule 17] Párok: a backendnek küldött érték és a megjelenített felirat (none = Once, daily,
+//     weekdays, weekends, custom).
 private val repeatOptions = listOf(
     CreateScheduleUiState.REPEAT_NONE to "Once",
     CreateScheduleUiState.REPEAT_DAILY to "Daily",
@@ -282,10 +311,12 @@ private val repeatOptions = listOf(
 )
 
 // Custom ismétlés napjai: 1 = hétfő ... 7 = vasárnap (a backend ezt várja)
+// [Create Schedule 21] A napok: 1 = hétfő ... 7 = vasárnap (a backend ezt a számozást várja).
 private val dayOptions = listOf(
     1 to "Mon", 2 to "Tue", 3 to "Wed", 4 to "Thu", 5 to "Fri", 6 to "Sat", 7 to "Sun"
 )
 
+// [Create Schedule 2] Schedule létrehozó űrlap: habit, dátum, idő, időtartam, ismétlés, jegyzet.
 @Composable
 fun CreateScheduleScreen(
     onBack: () -> Unit,
@@ -296,8 +327,10 @@ fun CreateScheduleScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
+    // [Create Schedule 5] Megnyitáskor betölti a habiteket (az új habit is látszik, ha közben létrehoztad).
     LaunchedEffect(Unit) { viewModel.loadHabits() }
 
+    // [Create Schedule 42] Mentés után toast, majd onSaved: a NavGraph a Home-ra navigál.
     LaunchedEffect(uiState.isSaved) {
         if (uiState.isSaved) {
             Toast.makeText(context, "Schedule created", Toast.LENGTH_SHORT).show()
@@ -332,6 +365,7 @@ fun CreateScheduleScreen(
         Text("Habit", style = MaterialTheme.typography.titleSmall)
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(uiState.habits, key = { it.id }) { habit ->
+                // [Create Schedule 8] Habit választó chipek.
                 FilterChip(
                     selected = uiState.selectedHabitId == habit.id,
                     onClick = { viewModel.onHabitSelected(habit.id) },
@@ -346,6 +380,7 @@ fun CreateScheduleScreen(
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             OutlinedButton(
+                // [Create Schedule 10] Dátum gomb: a rendszer DatePickerDialog-ját nyitja meg.
                 onClick = {
                     showDatePicker(context, uiState.date, viewModel::onDateChange)
                 },
@@ -354,6 +389,7 @@ fun CreateScheduleScreen(
                 Text(DateTimeUtils.formatDisplayDate(uiState.date))
             }
             OutlinedButton(
+                // [Create Schedule 13] Kezdési idő gomb: a rendszer TimePickerDialog-ját nyitja meg.
                 onClick = {
                     showTimePicker(context, uiState.startTime, viewModel::onStartTimeChange)
                 },
@@ -372,6 +408,7 @@ fun CreateScheduleScreen(
 
         Text("Repeat", style = MaterialTheme.typography.titleSmall)
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            // [Create Schedule 18] Ismétlés chipek: egyszeri, napi, hétköznapi, hétvégi vagy egyedi napok.
             items(repeatOptions) { (pattern, label) ->
                 FilterChip(
                     selected = uiState.repeatPattern == pattern,
@@ -382,6 +419,7 @@ fun CreateScheduleScreen(
         }
 
         // Custom ismétlésnél a napokat és a hetek számát is meg kell adni
+        // [Create Schedule 20] Custom ismétlésnél megjelennek a napok chipjei és a hetek száma.
         if (uiState.repeatPattern == CreateScheduleUiState.REPEAT_CUSTOM) {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(dayOptions) { (day, label) ->
@@ -412,6 +450,7 @@ fun CreateScheduleScreen(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            // [Create Schedule 25] Cancel gomb: elveti az űrlapot, vissza az előző képernyőre.
             OutlinedButton(
                 onClick = onBack,
                 enabled = !uiState.isSaving,
@@ -419,6 +458,7 @@ fun CreateScheduleScreen(
             ) {
                 Text("Cancel")
             }
+            // [Create Schedule 26] Create schedule gomb: a mentés indítása.
             Button(
                 onClick = viewModel::createSchedule,
                 enabled = !uiState.isSaving,

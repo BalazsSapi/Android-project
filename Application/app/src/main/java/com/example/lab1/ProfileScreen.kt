@@ -30,6 +30,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
+// [Profile 3] Állapot: a session adatai, a szerverről jött profil és habitek, jelzők.
 data class ProfileUiState(
     val userId: Long = -1,
     val username: String? = null,
@@ -42,6 +43,7 @@ data class ProfileUiState(
     val isLoggedOut: Boolean = false
 )
 
+// [Profile 4] A ViewModel: a profil és a habitek betöltése, kijelentkezés.
 class ProfileViewModel(application: Application) : AndroidViewModel(application) {
 
     private val sessionManager = SessionManager.getInstance(application)
@@ -53,6 +55,7 @@ class ProfileViewModel(application: Application) : AndroidViewModel(application)
     val uiState: StateFlow<ProfileUiState> = _uiState.asStateFlow()
 
     // Először a mentett session adatai látszanak, utána frissül a backendről
+    // [Profile 7] Először a mentett session adatai látszanak, utána frissül a szerverről.
     fun refresh() {
         _uiState.update {
             it.copy(
@@ -66,7 +69,9 @@ class ProfileViewModel(application: Application) : AndroidViewModel(application)
 
         viewModelScope.launch {
             val userId = sessionManager.userId
+            // [Profile 8] Hívás: ProfileRepository.getProfile -> GET /profile (párhuzamosan a habitekkel).
             val profileDeferred = async { profileRepository.getProfile() }
+            // [Profile 11] Hívás: HabitRepository.getHabitsByUser -> GET /habit/user/{userId} (ha van userId).
             val habitsDeferred = async {
                 if (userId != -1L) {
                     habitRepository.getHabitsByUser(userId)
@@ -79,6 +84,7 @@ class ProfileViewModel(application: Application) : AndroidViewModel(application)
             val habitsResult = habitsDeferred.await()
 
             // A session-ben tárolt név/email is frissüljön
+            // [Profile 14] A friss név és email visszaírása a session-be, hogy máshol is egyezzen.
             profileResult.getOrNull()?.let { sessionManager.updateUser(it.email, it.username) }
 
             val error = profileResult.exceptionOrNull()?.message
@@ -99,14 +105,18 @@ class ProfileViewModel(application: Application) : AndroidViewModel(application)
     }
 
     // POST /auth/local/logout, majd a session törlése (a hiba nem akadályozza a kilépést)
+    // [Logout 4] Kijelentkezés: szerveres kijelentkezés, helyi session törlése, jelzés az UI-nak.
     fun logout() {
         viewModelScope.launch {
+            // [Logout 5] Hívás: AuthRepository.logout -> POST /auth/local/logout. A hiba nem akadályozza a kilépést.
             authRepository.logout()
+            // [Logout 8] A helyi session (tokenek, felhasználó) törlése: ezután az auto-login nem talál mit.
             sessionManager.clear()
             _uiState.update { it.copy(isLoggedOut = true) }
         }
     }
 
+    // [Profile 6] Kezdőállapot a SessionManager-ből (azonnal látszik, hálózat nélkül is).
     private fun loadSession() = ProfileUiState(
         userId = sessionManager.userId,
         username = sessionManager.username,
@@ -114,6 +124,7 @@ class ProfileViewModel(application: Application) : AndroidViewModel(application)
     )
 }
 
+// [Profile 2] A profil összegzése: avatar, név, email, azonosító, a felhasználó habitjei.
 @Composable
 fun ProfileScreen(
     onAddHabit: () -> Unit,
@@ -127,6 +138,7 @@ fun ProfileScreen(
     var menuExpanded by remember { mutableStateOf(false) }
     var showLogoutDialog by remember { mutableStateOf(false) }
 
+    // [Profile 5] Megnyitáskor frissít, így a profil szerkesztése után is friss az adat.
     LaunchedEffect(Unit) { viewModel.refresh() }
 
     LaunchedEffect(uiState.error) {
@@ -135,6 +147,7 @@ fun ProfileScreen(
         }
     }
 
+    // [Logout 10] Ha a kijelentkezés kész, onLoggedOut hívás.
     LaunchedEffect(uiState.isLoggedOut) {
         if (uiState.isLoggedOut) onLoggedOut()
     }
@@ -153,6 +166,7 @@ fun ProfileScreen(
                 Text("Profile Screen", style = MaterialTheme.typography.headlineMedium)
                 // Opciók menü: kijelentkezés megerősítéssel
                 Box {
+                    // [Logout 1] Opciók menü (három pont): innen érhető el a Log out.
                     IconButton(onClick = { menuExpanded = true }) {
                         Icon(Icons.Default.MoreVert, contentDescription = "Options")
                     }
@@ -184,6 +198,7 @@ fun ProfileScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
+                    // [Profile 16] Profilkép: URL-ből, base64-ből vagy a név kezdőbetűje.
                     ProfileAvatar(
                         profile = uiState.profile,
                         fallbackName = uiState.username,
@@ -193,6 +208,7 @@ fun ProfileScreen(
                         Text("Name: ${uiState.username ?: "Guest"}")
                         Text("Email: ${uiState.email ?: "-"}")
                         Text("ID: ${uiState.userId}")
+                        // [Profile 19] Edit Profile: az EditProfile képernyőre visz.
                         OutlinedButton(onClick = onEditProfile) { Text("Edit Profile") }
                     }
                 }
@@ -201,6 +217,7 @@ fun ProfileScreen(
 
         // A felhasználó habitjei
         item {
+            // [Profile 20] My Habits: a felhasználó habitjei (GET /habit/user/{userId}).
             Text("My Habits", style = MaterialTheme.typography.titleMedium)
         }
         if (uiState.habits.isEmpty()) {
@@ -220,6 +237,7 @@ fun ProfileScreen(
         }
 
         item {
+            // [Profile 21] Add New Habit: az AddHabit képernyőre visz.
             Button(onClick = onAddHabit, modifier = Modifier.fillMaxWidth()) {
                 Text("Add New Habit")
             }
@@ -227,6 +245,7 @@ fun ProfileScreen(
     }
 
     // Kijelentkezés megerősítése
+    // [Logout 2] Megerősítő ablak kijelentkezés előtt.
     if (showLogoutDialog) {
         AlertDialog(
             onDismissRequest = { showLogoutDialog = false },
@@ -235,6 +254,7 @@ fun ProfileScreen(
             confirmButton = {
                 TextButton(onClick = {
                     showLogoutDialog = false
+                    // [Logout 3] Log out megerősítve: indul a kijelentkezés.
                     viewModel.logout()
                 }) { Text("Log out") }
             },

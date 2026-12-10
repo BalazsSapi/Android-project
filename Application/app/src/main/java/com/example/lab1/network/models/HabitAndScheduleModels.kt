@@ -3,6 +3,7 @@ package com.example.lab1.network.models
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
+// [Models 5] Habit kategória: id, név, iconUrl.
 @Serializable
 data class HabitCategory(
     val id: Long,
@@ -10,6 +11,7 @@ data class HabitCategory(
     val iconUrl: String? = null
 )
 
+// [Models 6] Egy habit a szervertől: név, leírás, kategória, cél.
 @Serializable
 data class HabitResponse(
     val id: Long,
@@ -22,6 +24,7 @@ data class HabitResponse(
     @SerialName("updated_at") val updatedAt: String? = null
 )
 
+// [Add Habit 20] A habit létrehozás JSON törzse.
 @Serializable
 data class CreateHabitRequest(
     val name: String,
@@ -30,6 +33,7 @@ data class CreateHabitRequest(
     val goal: String
 )
 
+// [Models 7] A schedule egy résztvevője.
 @Serializable
 data class ParticipantDto(
     val id: Long,
@@ -38,6 +42,7 @@ data class ParticipantDto(
     @SerialName("profile_image") val profileImage: String? = null
 )
 
+// [Models 8] Egy haladás-bejegyzés: dátum, rögzített idő, jegyzet, kész-e.
 @Serializable
 data class ProgressResponseDto(
     val id: Long,
@@ -50,6 +55,8 @@ data class ProgressResponseDto(
     @SerialName("updated_at") val updatedAt: String? = null
 )
 
+// [Models 9] Egy schedule a szervertől: idők, státusz, időtartam, jegyzet, résztvevők, beágyazott habit és
+//     haladás.
 @Serializable
 data class ScheduleResponse(
     val id: Long,
@@ -69,6 +76,7 @@ data class ScheduleResponse(
     @SerialName("is_participant_only") val isParticipantOnly: Boolean = false
 )
 
+// [Models 10] Az ismétlődő schedule létrehozás JSON törzse.
 @Serializable
 data class CreateRecurringScheduleRequest(
     val habitId: Long,
@@ -82,6 +90,7 @@ data class CreateRecurringScheduleRequest(
     val notes: String? = null
 )
 
+// [Models 11] Az egyszeri schedule létrehozás JSON törzse.
 @Serializable
 data class CreateCustomScheduleRequest(
     val habitId: Long,

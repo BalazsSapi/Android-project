@@ -29,6 +29,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
+// [Schedule Details 4] Állapot: a betöltött schedule, töltés/foglaltság jelzők, hiba, törölve-e.
 data class ScheduleDetailsUiState(
     val schedule: ScheduleResponse? = null,
     val isLoading: Boolean = true,
@@ -37,6 +38,7 @@ data class ScheduleDetailsUiState(
     val isDeleted: Boolean = false
 )
 
+// [Schedule Details 5] A ViewModel: betöltés, jegyzet mentés, haladás rögzítés, törlés.
 class ScheduleDetailsViewModel(application: Application) : AndroidViewModel(application) {
 
     private val scheduleRepository = ScheduleRepository()
@@ -47,10 +49,12 @@ class ScheduleDetailsViewModel(application: Application) : AndroidViewModel(appl
     private var scheduleId: Long = -1L
 
     // GET /schedule/{id}: a képernyő minden megnyitásakor újratölt (szerkesztés után is friss adat kell)
+    // [Schedule Details 7] A schedule betöltése azonosító alapján.
     fun load(id: Long) {
         scheduleId = id
         _uiState.update { it.copy(isLoading = true, error = null) }
         viewModelScope.launch {
+            // [Schedule Details 8] Hívás: ScheduleRepository.getScheduleById -> GET /schedule/{id}.
             scheduleRepository.getScheduleById(id)
                 .onSuccess { schedule ->
                     _uiState.update { it.copy(schedule = schedule, isLoading = false) }
@@ -67,10 +71,12 @@ class ScheduleDetailsViewModel(application: Application) : AndroidViewModel(appl
     }
 
     // Jegyzet mentése: PATCH /schedule/{id} csak a notes mezővel
+    // [Edit Notes 4] A jegyzet mentése: csak a notes mezőt küldi, siker után újratölti a schedule-t.
     fun saveNotes(notes: String, onSuccess: () -> Unit) {
         if (_uiState.value.isBusy) return
         _uiState.update { it.copy(isBusy = true, error = null) }
         viewModelScope.launch {
+            // [Edit Notes 5] Hívás: ScheduleRepository.updateSchedule -> PATCH /schedule/{id}.
             scheduleRepository.updateSchedule(scheduleId, UpdateScheduleRequest(notes = notes.trim()))
                 .onSuccess {
                     _uiState.update { it.copy(isBusy = false) }
@@ -89,6 +95,8 @@ class ScheduleDetailsViewModel(application: Application) : AndroidViewModel(appl
     }
 
     // Haladás rögzítése: POST /progress (a dátum a mai nap)
+    // [Add Progress 4] Haladás rögzítése a mai dátummal, siker után újratölti a schedule-t (progress sáv,
+    //     aktivitások).
     fun addProgress(
         loggedTime: Double?,
         notes: String,
@@ -98,6 +106,7 @@ class ScheduleDetailsViewModel(application: Application) : AndroidViewModel(appl
         if (_uiState.value.isBusy) return
         _uiState.update { it.copy(isBusy = true, error = null) }
         viewModelScope.launch {
+            // [Add Progress 5] Hívás: ScheduleRepository.createProgress -> POST /progress.
             scheduleRepository.createProgress(
                 scheduleId = scheduleId,
                 date = DateTimeUtils.todayDate(),
@@ -122,10 +131,12 @@ class ScheduleDetailsViewModel(application: Application) : AndroidViewModel(appl
     }
 
     // Törlés: DELETE /schedule/{id}
+    // [Delete Schedule 4] A törlés menete: hívás, siker esetén isDeleted = true.
     fun delete() {
         if (_uiState.value.isBusy) return
         _uiState.update { it.copy(isBusy = true, error = null) }
         viewModelScope.launch {
+            // [Delete Schedule 5] Hívás: ScheduleRepository.deleteSchedule -> DELETE /schedule/{id}.
             scheduleRepository.deleteSchedule(scheduleId)
                 .onSuccess {
                     _uiState.update { it.copy(isBusy = false, isDeleted = true) }
@@ -144,6 +155,8 @@ class ScheduleDetailsViewModel(application: Application) : AndroidViewModel(appl
 
 // Teljesítettség 0..1: ha kész (státusz vagy haladás szerint), akkor 1,
 // egyébként a rögzített idők összege a tervezett időtartamhoz képest
+// [Schedule Details 11] Teljesítettség 0..1: kész státusz vagy kész haladás esetén 1, egyébként a rögzített
+//     idők összege az időtartamhoz képest.
 private fun progressFraction(schedule: ScheduleResponse): Float {
     if (schedule.status.equals("Completed", ignoreCase = true) ||
         schedule.progress.any { it.isCompleted }
@@ -156,6 +169,8 @@ private fun progressFraction(schedule: ScheduleResponse): Float {
     return (logged / duration).toFloat().coerceIn(0f, 1f)
 }
 
+// [Schedule Details 3] A schedule részletei: habit, időpont, státusz, haladás, jegyzet, aktivitások és
+//     műveletek.
 @Composable
 fun ScheduleDetailsScreen(
     scheduleId: Long,
@@ -173,8 +188,10 @@ fun ScheduleDetailsScreen(
     var isEditingNotes by remember { mutableStateOf(false) }
     var notesDraft by remember { mutableStateOf("") }
 
+    // [Schedule Details 6] Minden megnyitáskor újratölt, így szerkesztés után is friss az adat.
     LaunchedEffect(scheduleId) { viewModel.load(scheduleId) }
 
+    // [Delete Schedule 9] Törlés után toast, majd onDeleted: vissza a Home-ra.
     LaunchedEffect(uiState.isDeleted) {
         if (uiState.isDeleted) {
             Toast.makeText(context, "Schedule deleted", Toast.LENGTH_SHORT).show()
@@ -214,6 +231,7 @@ fun ScheduleDetailsScreen(
                     expanded = menuExpanded,
                     onDismissRequest = { menuExpanded = false }
                 ) {
+                    // [Delete Schedule 1] Az opciók menü (három pont) Delete eleme: megnyitja a megerősítő ablakot.
                     DropdownMenuItem(
                         text = { Text("Delete") },
                         onClick = {
@@ -233,6 +251,7 @@ fun ScheduleDetailsScreen(
         } else {
             val fraction = progressFraction(schedule)
 
+            // [Schedule Details 12] Fő kártya: habit adatai, időpont, státusz, időtartam és a haladásjelző sáv.
             // A habit és a schedule részletei + haladás
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(
@@ -282,6 +301,7 @@ fun ScheduleDetailsScreen(
                 }
             }
 
+            // [Edit Notes 1] Notes kártya: szerkesztő módba váltva módosítható, a Save menti a szerverre.
             // Jegyzetek: szerkesztő módba lehet váltani, és mentéssel tárolódik
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(
@@ -302,6 +322,7 @@ fun ScheduleDetailsScreen(
                             ) { Text("Cancel") }
                             Button(
                                 onClick = {
+                                    // [Edit Notes 3] Save: elmenti a jegyzetet, siker után kilép a szerkesztő módból.
                                     viewModel.saveNotes(notesDraft) { isEditingNotes = false }
                                 },
                                 enabled = !uiState.isBusy
@@ -309,6 +330,7 @@ fun ScheduleDetailsScreen(
                         }
                     } else {
                         Text(schedule.notes?.takeIf { it.isNotBlank() } ?: "No notes yet")
+                        // [Edit Notes 2] Edit Notes: szerkesztő módba lép, a vázlat a jelenlegi jegyzettel indul.
                         TextButton(onClick = {
                             notesDraft = schedule.notes.orEmpty()
                             isEditingNotes = true
@@ -317,6 +339,8 @@ fun ScheduleDetailsScreen(
                 }
             }
 
+            // [Schedule Details 13] Recent Activity: a legutóbbi 5 haladás-bejegyzés (befejezve vagy rögzítve, dátum,
+            //     jegyzet, idő).
             // Legutóbbi aktivitások: a schedule korábbi haladás-bejegyzései
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(
@@ -357,9 +381,11 @@ fun ScheduleDetailsScreen(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                // [Schedule Details 15] Edit schedule gomb: az EditSchedule képernyőre visz.
                 OutlinedButton(onClick = onEdit, modifier = Modifier.weight(1f)) {
                     Text("Edit schedule")
                 }
+                // [Add Progress 1] Add progress gomb: megnyitja a haladás párbeszédablakot.
                 Button(
                     onClick = { showProgressDialog = true },
                     enabled = !uiState.isBusy,
@@ -372,6 +398,7 @@ fun ScheduleDetailsScreen(
     }
 
     // Törlés megerősítése
+    // [Delete Schedule 2] Megerősítő párbeszédablak: a törlés nem visszavonható, ezért rákérdez.
     if (showDeleteDialog) {
         AlertDialog(
             onDismissRequest = { showDeleteDialog = false },
@@ -380,6 +407,7 @@ fun ScheduleDetailsScreen(
             confirmButton = {
                 TextButton(onClick = {
                     showDeleteDialog = false
+                    // [Delete Schedule 3] Delete megerősítve: indul a törlés.
                     viewModel.delete()
                 }) { Text("Delete") }
             },
@@ -394,12 +422,14 @@ fun ScheduleDetailsScreen(
             onDismiss = { showProgressDialog = false },
             onConfirm = { loggedTime, notes, completed ->
                 showProgressDialog = false
+                // [Add Progress 3] Save: a ViewModel elküldi a haladást.
                 viewModel.addProgress(loggedTime, notes, completed) {}
             }
         )
     }
 }
 
+// [Schedule Details 14] Egy cím-érték sor a részletek kártyán.
 @Composable
 private fun DetailRow(label: String, value: String) {
     Row(
@@ -411,6 +441,7 @@ private fun DetailRow(label: String, value: String) {
     }
 }
 
+// [Add Progress 2] Párbeszédablak: rögzített idő (perc), opcionális jegyzet, kész-e jelölőnégyzet.
 @Composable
 private fun AddProgressDialog(
     onDismiss: () -> Unit,

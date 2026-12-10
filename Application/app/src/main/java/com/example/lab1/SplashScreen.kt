@@ -54,11 +54,15 @@ private val SplashTextColor = Color(0xFF12403C)
 
 // Animált indító képernyő: a logó beúszik, az oszlopok sorban "kinőnek", a cím és az alcím
 // felfedődik, alul pedig az auto-login ellenőrzés állapota látszik
+// [Splash Screen 13] Az animált splash: logó, cím, alcím és állapotüzenet. Animatable értékekkel (belépő
+//     animáció) és végtelen pulzálással.
 @Composable
 fun AnimatedSplash(message: String, modifier: Modifier = Modifier) {
     val accent = colorResource(R.color.teal_700)
     val background = colorResource(R.color.my_splash_background)
 
+    // [Splash Screen 14] Az animációs értékek (skála, átlátszóság, oszlopok haladása, cím, alcím). Az Animatable
+    //     korutinból léptethető, ezért a LaunchedEffect-ben vezéreljük.
     val logoScale = remember { Animatable(0.4f) }
     val logoAlpha = remember { Animatable(0f) }
     val barsProgress = remember { Animatable(0f) }
@@ -66,6 +70,7 @@ fun AnimatedSplash(message: String, modifier: Modifier = Modifier) {
     val taglineAlpha = remember { Animatable(0f) }
 
     // Finom pulzálás a logón, amíg a háttérben az ellenőrzés fut
+    // [Splash Screen 15] Végtelen, finom pulzálás a logón: jelzi, hogy az app dolgozik, amíg az ellenőrzés fut.
     val pulseTransition = rememberInfiniteTransition(label = "logoPulse")
     val pulse by pulseTransition.animateFloat(
         initialValue = 1f,
@@ -77,6 +82,8 @@ fun AnimatedSplash(message: String, modifier: Modifier = Modifier) {
         label = "pulse"
     )
 
+    // [Splash Screen 16] Az animáció forgatókönyve időrendben: logó beúszik és rugózik, az oszlopok kinőnek, majd
+    //     a cím, végül az alcím jelenik meg.
     LaunchedEffect(Unit) {
         launch { logoAlpha.animateTo(1f, tween(350)) }
         launch {
@@ -101,6 +108,8 @@ fun AnimatedSplash(message: String, modifier: Modifier = Modifier) {
             modifier = Modifier.align(Alignment.Center),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
+            // [Splash Screen 17] A logó rajzolása Canvas-szal; a graphicsLayer skálázza és halványítja, így az animáció
+            //     nem komponál újra, csak rajzol.
             Canvas(
                 modifier = Modifier
                     .size(160.dp)
@@ -117,6 +126,8 @@ fun AnimatedSplash(message: String, modifier: Modifier = Modifier) {
             Spacer(Modifier.height(24.dp))
 
             // A "3" kiemelt színt kap, mint a márkanévben
+            // [Splash Screen 19] A Progr3SS cím: az AnnotatedString-gel a 3-as kiemelt színt kap; felcsúszva és
+            //     halványodva jelenik meg.
             Text(
                 text = buildAnnotatedString {
                     append("Progr")
@@ -148,6 +159,8 @@ fun AnimatedSplash(message: String, modifier: Modifier = Modifier) {
                 .padding(bottom = 72.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
+            // [Splash Screen 20] Alul végtelen folyamatjelző és az állapotüzenet (pl. Üdv újra, Név!); ez az auto-login
+            //     eredménye.
             LinearProgressIndicator(
                 modifier = Modifier.width(160.dp),
                 color = accent,
@@ -165,6 +178,8 @@ fun AnimatedSplash(message: String, modifier: Modifier = Modifier) {
 
 // A logó: hatszög, benne három növekvő oszlop és egy emelkedő trendvonal.
 // A progress (0..1) vezérli az animációt: az oszlopok egymás után nőnek, a vonal a végén rajzolódik ki.
+// [Splash Screen 18] A logó rajza: hatszög + 3 növekvő oszlop + trendvonal. A progress (0..1) vezérli, hogy
+//     mennyi látszik belőle.
 private fun DrawScope.drawLogo(accent: Color, progress: Float) {
     val center = Offset(size.width / 2f, size.height / 2f)
     val radius = size.minDimension / 2f

@@ -7,5 +7,6 @@
     <color name="teal_700">#FF018786</color>
     <color name="black">#FF000000</color>
     <color name="white">#FFFFFFFF</color>
+    <!-- [Splash Screen 3] A splash háttérszíne; ugyanezt használja az animált Compose splash is, így nincs színugrás a két képernyő között. -->
     <color name="my_splash_background">#b3e0dc</color>
 </resources>

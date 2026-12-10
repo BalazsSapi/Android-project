@@ -2,9 +2,12 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
           xmlns:tools="http://schemas.android.com/tools">
 
+    <!-- [Networking 1] Hálózati hozzáférés az appnak. -->
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- [Networking 2] Android 17-től a helyi hálózat elérése futásidejű engedélyhez kötött (az emulátor 10.0.2.2 címe is idetartozik). -->
     <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK"/>
 
+    <!-- [Networking 3] usesCleartextTraffic = true: fejlesztés alatt a backend sima http-n érhető el (élesben https kell). -->
     <application
             android:allowBackup="true"
             android:dataExtractionRules="@xml/data_extraction_rules"
@@ -14,6 +17,7 @@
             android:supportsRtl="true"
             android:theme="@style/Theme.Lab1"
             android:usesCleartextTraffic="true">
+        <!-- [Splash Screen 1] A MainActivity témája Theme.App.Starting: az Android ezt rajzolja ki azonnal indításkor (rendszer splash), még mielőtt a saját kódunk lefutna. -->
         <activity
                 android:name=".MainActivity"
                 android:exported="true"

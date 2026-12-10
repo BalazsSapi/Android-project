@@ -4,12 +4,14 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 /** POST /auth/reset-password-via-email */
+// [Models 12] A jelszó-visszaállítás JSON törzse: az email.
 @Serializable
 data class ResetPasswordRequest(
     val email: String
 )
 
 /** POST /progress */
+// [Add Progress 8] A haladás JSON törzse.
 @Serializable
 data class CreateProgressRequest(
     val scheduleId: Long,
@@ -20,6 +22,7 @@ data class CreateProgressRequest(
 )
 
 /** PATCH /schedule/{id} – a null mezők kimaradnak a kérésből (explicitNulls = false) */
+// [Edit Notes 8] A módosítás JSON-ja: minden mező opcionális, a null mezők kimaradnak (explicitNulls = false).
 @Serializable
 data class UpdateScheduleRequest(
     @SerialName("start_time") val startTime: String? = null,
@@ -31,6 +34,8 @@ data class UpdateScheduleRequest(
 )
 
 /** POST /schedule/recurring/weekdays (daysOfWeek: 1 = hétfő ... 7 = vasárnap) */
+// [Models 13] A napokra ismétlődő schedule JSON törzse (daysOfWeek: 1 = hétfő ... 7 = vasárnap,
+//     numberOfWeeks).
 @Serializable
 data class CreateWeekdayScheduleRequest(
     val habitId: Long,
@@ -44,6 +49,7 @@ data class CreateWeekdayScheduleRequest(
 )
 
 /** PATCH /profile */
+// [Edit Profile 16] A profil módosítás JSON-ja: a felhasználónév.
 @Serializable
 data class UpdateProfileRequest(
     val username: String

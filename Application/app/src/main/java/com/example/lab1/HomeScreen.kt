@@ -41,6 +41,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
+// [Home Screen 3] Állapot: mai nap, töltés, schedule-ok, habitek, hiba.
 data class HomeUiState(
     val today: String = DateTimeUtils.todayDate(),
     val isLoading: Boolean = true,
@@ -49,6 +50,7 @@ data class HomeUiState(
     val error: String? = null
 )
 
+// [Home Screen 4] A ViewModel tölti be párhuzamosan a mai schedule-okat és a habiteket.
 class HomeViewModel(application: Application) : AndroidViewModel(application) {
 
     private val habitRepository = HabitRepository()
@@ -58,11 +60,14 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     private val _uiState = MutableStateFlow(HomeUiState())
     val uiState: StateFlow<HomeUiState> = _uiState.asStateFlow()
 
+    // [Home Screen 6] A mai nap betöltése: dátum, töltés jelzése, két párhuzamos hívás, eredmények összefésülése.
     fun loadToday() {
         val today = DateTimeUtils.todayDate()
         _uiState.update { it.copy(today = today, isLoading = true, error = null) }
 
         viewModelScope.launch {
+            // [Home Screen 7] Két hívás párhuzamosan (async): a habitek és a mai schedule-ok. A két await után frissül az
+            //     állapot.
             val habitsDeferred = async { habitRepository.getHabits() }
             val schedulesDeferred = async { scheduleRepository.getScheduleByDay(today) }
 
@@ -77,6 +82,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                     isLoading = false,
                     habits = habitsResult.getOrDefault(it.habits),
                     schedules = schedulesResult.getOrDefault(it.schedules)
+                        // [Home Screen 13] Napszak szerinti rendezés: az ISO időbélyeg szövegként is időrendben van.
                         .sortedBy { schedule -> schedule.startTime.orEmpty() },
                     error = error
                 )
@@ -84,9 +90,12 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    // [Home Screen 17] Kijelentkezés a Home-ról: csak a helyi session törlődik (a Profile menüben van a szerveres
+    //     kijelentkezés).
     fun logout() = sessionManager.clear()
 }
 
+// [Home Screen 2] A Home képernyő: mai schedule-ok és habitek egy görgethető listában.
 @Composable
 fun HomeScreen(
     onAddHabit: () -> Unit,
@@ -97,10 +106,13 @@ fun HomeScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
+    // [Home Screen 5] Minden megjelenéskor újratölt (visszalépés, mentés utáni újraépítés), így mindig friss az
+    //     adat.
     LaunchedEffect(Unit) {
         viewModel.loadToday()
     }
 
+    // [Home Screen 14] Görgethető lista; csak a látható elemeket komponálja (hatékony).
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
@@ -120,7 +132,9 @@ fun HomeScreen(
                     )
                 }
                 Row {
+                    // [Home Screen 15] Kézi frissítés: újra lefuttatja a betöltést.
                     TextButton(onClick = viewModel::loadToday) { Text("Refresh") }
+                    // [Home Screen 16] Home Log out gomb: a session törlése, majd az onLogout navigál a Login képernyőre.
                     TextButton(onClick = {
                         viewModel.logout()
                         onLogout()
@@ -134,9 +148,11 @@ fun HomeScreen(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                // [Home Screen 18] Add habit: az AddHabit képernyőre visz.
                 Button(onClick = onAddHabit, modifier = Modifier.weight(1f)) {
                     Text("Add habit")
                 }
+                // [Home Screen 19] New schedule: a CreateSchedule képernyőre visz.
                 Button(onClick = onCreateSchedule, modifier = Modifier.weight(1f)) {
                     Text("New schedule")
                 }
@@ -167,6 +183,8 @@ fun HomeScreen(
         } else {
             // A kulcsoknak az egész listában egyedieknek kell lenniük: a schedule és a habit id-ja
             // ütközhet (mindkettő lehet 1), ezért előtagot kapnak
+            // [Home Screen 20] A kulcs egyedi az egész listában (schedule- előtag), különben a schedule és a habit azonos
+            //     id-ja összeomlást okozna.
             items(uiState.schedules, key = { "schedule-${it.id}" }) { schedule ->
                 ScheduleCard(schedule, onClick = { onScheduleClick(schedule.id) })
             }
@@ -185,6 +203,8 @@ fun HomeScreen(
     }
 }
 
+// [Home Screen 21] Egy mai schedule kártyája: idő, időtartam, habit neve, kategória, jegyzet és státusz.
+//     Koppintásra megnyílik a részletek képernyő.
 @Composable
 private fun ScheduleCard(schedule: ScheduleResponse, onClick: () -> Unit) {
     val categoryName = schedule.habit?.category?.name ?: "Other"
@@ -209,6 +229,7 @@ private fun ScheduleCard(schedule: ScheduleResponse, onClick: () -> Unit) {
             }
             // Státusz: teljesítve (✓) vagy még nem teljesített (○)
             schedule.status?.let { status ->
+                // [Home Screen 22] Státusz jelzés: teljesítve (jelölőnégyzet), egyébként még nem teljesített (üres kör).
                 val done = status.equals("Completed", ignoreCase = true)
                 Text(
                     text = if (done) "✓ $status" else "○ $status",
@@ -219,6 +240,7 @@ private fun ScheduleCard(schedule: ScheduleResponse, onClick: () -> Unit) {
     }
 }
 
+// [Home Screen 23] Egy habit kártyája: név, kategória, cél.
 @Composable
 private fun HabitCard(habit: HabitResponse) {
     Card(modifier = Modifier.fillMaxWidth()) {

@@ -26,6 +26,7 @@ import com.example.lab1.utils.AppImageLoader
 import com.example.lab1.utils.ImageUrls
 
 // Kör alakú profilkép: URL-ből, base64-ből, vagy a név kezdőbetűje, ha nincs kép
+// [Profile 17] Kör alakú avatar: alul a kezdőbetű, fölötte a kép (ha van és betöltődik).
 @Composable
 fun ProfileAvatar(
     profile: ProfileDto?,
@@ -67,6 +68,7 @@ fun ProfileAvatar(
     }
 }
 
+// [Profile 18] A base64 kép (data URI előtaggal is) ImageBitmap-pé alakítása; hiba esetén null.
 private fun decodeBase64Image(value: String?): ImageBitmap? {
     if (value.isNullOrBlank()) return null
     return runCatching {

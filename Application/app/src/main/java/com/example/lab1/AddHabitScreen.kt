@@ -41,6 +41,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
+// [Add Habit 3] Állapot: mezők, kategóriák, kiválasztott kategória, töltés/mentés jelzők, hiba.
 data class AddHabitUiState(
     val name: String = "",
     val description: String = "",
@@ -53,6 +54,7 @@ data class AddHabitUiState(
     val isSaved: Boolean = false
 )
 
+// [Add Habit 4] A ViewModel tölti be a kategóriákat és menti a habitet.
 class AddHabitViewModel(application: Application) : AndroidViewModel(application) {
 
     private val habitRepository = HabitRepository()
@@ -60,13 +62,16 @@ class AddHabitViewModel(application: Application) : AndroidViewModel(application
     private val _uiState = MutableStateFlow(AddHabitUiState())
     val uiState: StateFlow<AddHabitUiState> = _uiState.asStateFlow()
 
+    // [Add Habit 5] A ViewModel létrejöttekor azonnal betöltődnek a kategóriák.
     init {
         loadCategories()
     }
 
+    // [Add Habit 6] A kategóriák betöltése; az első lesz alapból kiválasztva.
     fun loadCategories() {
         _uiState.update { it.copy(isLoadingCategories = true, error = null) }
         viewModelScope.launch {
+            // [Add Habit 7] Hívás: HabitRepository.getCategories -> GET /habit/categories.
             habitRepository.getCategories()
                 .onSuccess { categories ->
                     _uiState.update { state ->
@@ -89,22 +94,27 @@ class AddHabitViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    // [Add Habit 10] Név változás.
     fun onNameChange(value: String) {
         _uiState.update { it.copy(name = value, error = null) }
     }
 
+    // [Add Habit 11] Leírás változás (opcionális mező).
     fun onDescriptionChange(value: String) {
         _uiState.update { it.copy(description = value, error = null) }
     }
 
+    // [Add Habit 12] Cél változás.
     fun onGoalChange(value: String) {
         _uiState.update { it.copy(goal = value, error = null) }
     }
 
+    // [Add Habit 13] Kategória kiválasztása a chipek közül.
     fun onCategorySelected(id: Long) {
         _uiState.update { it.copy(selectedCategoryId = id, error = null) }
     }
 
+    // [Add Habit 16] Mentés menete: validálás (név, kategória, cél kötelező), hívás, siker vagy hiba.
     fun createHabit() {
         val state = _uiState.value
         if (state.isSaving) return
@@ -123,6 +133,7 @@ class AddHabitViewModel(application: Application) : AndroidViewModel(application
         _uiState.update { it.copy(isSaving = true, error = null) }
 
         viewModelScope.launch {
+            // [Add Habit 17] Hívás: HabitRepository.createHabit -> POST /habit.
             habitRepository.createHabit(
                 name = state.name.trim(),
                 description = state.description.trim(),
@@ -144,6 +155,7 @@ class AddHabitViewModel(application: Application) : AndroidViewModel(application
     }
 }
 
+// [Add Habit 2] Habit létrehozó űrlap: név, leírás, cél, kategória.
 @Composable
 fun AddHabitScreen(
     onBack: () -> Unit,
@@ -154,6 +166,7 @@ fun AddHabitScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
+    // [Add Habit 21] Mentés után toast, majd onSaved: a NavGraph a Home-ra navigál.
     LaunchedEffect(uiState.isSaved) {
         if (uiState.isSaved) {
             Toast.makeText(context, "Habit created", Toast.LENGTH_SHORT).show()
@@ -210,6 +223,8 @@ fun AddHabitScreen(
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(uiState.categories, key = { it.id }) { category ->
                 // A kategória ikonját a backend iconUrl mezőjéből töltjük be (ha van)
+                // [Add Habit 14] Kategória ikon: a backend iconUrl-je (SVG); az ImageUrls az emulátorból elérhető címre
+                //     alakítja, az AppImageLoader SVG-támogatással tölti be.
                 val iconUrl = ImageUrls.resolve(category.iconUrl)
                 FilterChip(
                     selected = uiState.selectedCategoryId == category.id,
@@ -231,6 +246,7 @@ fun AddHabitScreen(
             }
         }
 
+        // [Add Habit 15] Create habit gomb: mentés közben és a kategóriák betöltése alatt tiltva.
         Button(
             onClick = viewModel::createHabit,
             enabled = !uiState.isSaving && !uiState.isLoadingCategories,
@@ -239,6 +255,7 @@ fun AddHabitScreen(
             Text("Create habit")
         }
 
+        // [Add Habit 23] Schedule an existing habit: a CreateSchedule képernyőre visz.
         TextButton(
             onClick = onNavigateToCreateSchedule,
             modifier = Modifier.fillMaxWidth()

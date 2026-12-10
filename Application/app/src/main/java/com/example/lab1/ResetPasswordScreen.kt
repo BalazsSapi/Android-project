@@ -23,6 +23,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
+// [Reset Password 3] Állapot: email, töltés, hiba, isSent (elküldte-e a kérést).
 data class ResetPasswordUiState(
     val email: String = "",
     val isLoading: Boolean = false,
@@ -30,6 +31,7 @@ data class ResetPasswordUiState(
     val isSent: Boolean = false
 )
 
+// [Reset Password 4] A ViewModel: email kezelés, validálás, hívás.
 class ResetPasswordViewModel(application: Application) : AndroidViewModel(application) {
 
     private val repository = AuthRepository()
@@ -37,10 +39,12 @@ class ResetPasswordViewModel(application: Application) : AndroidViewModel(applic
     private val _uiState = MutableStateFlow(ResetPasswordUiState())
     val uiState: StateFlow<ResetPasswordUiState> = _uiState.asStateFlow()
 
+    // [Reset Password 5] Email változás.
     fun onEmailChange(value: String) {
         _uiState.update { it.copy(email = value, error = null) }
     }
 
+    // [Reset Password 7] Validálás (email formátum), majd a hívás indítása.
     fun resetPassword() {
         val state = _uiState.value
         val email = state.email.trim()
@@ -61,7 +65,9 @@ class ResetPasswordViewModel(application: Application) : AndroidViewModel(applic
 
         // Az új jelszót a backend generálja és emailben küldi el
         viewModelScope.launch {
+            // [Reset Password 8] Hívás: AuthRepository.resetPassword -> POST /auth/reset-password-via-email.
             repository.resetPassword(email)
+                // [Reset Password 11] Siker: isSent = true, a képernyő a visszaigazoló szöveget mutatja.
                 .onSuccess {
                     _uiState.update { it.copy(isLoading = false, isSent = true) }
                 }
@@ -77,6 +83,7 @@ class ResetPasswordViewModel(application: Application) : AndroidViewModel(applic
     }
 }
 
+// [Reset Password 2] Email megadása, majd a backend új jelszót generál és emailben elküldi.
 @Composable
 fun ResetPasswordScreen(
     onBackToLogin: () -> Unit,
@@ -103,6 +110,8 @@ fun ResetPasswordScreen(
             modifier = Modifier.padding(bottom = 16.dp)
         )
 
+        // [Reset Password 12] Két állapot: kérés elküldve (visszaigazolás + vissza a belépéshez) vagy az email
+        //     megadása.
         if (uiState.isSent) {
             // A kérés sikeres volt: az új jelszó az emailben van
             Text(
@@ -136,6 +145,7 @@ fun ResetPasswordScreen(
 
             Spacer(modifier = Modifier.height(24.dp))
 
+            // [Reset Password 6] Új jelszó kérése gomb.
             Button(
                 onClick = viewModel::resetPassword,
                 enabled = !uiState.isLoading,

@@ -8,27 +8,33 @@ import com.example.lab1.network.models.ProgressResponseDto
 import com.example.lab1.network.models.ScheduleResponse
 import com.example.lab1.network.models.UpdateScheduleRequest
 
+// [Networking 25] A schedule és progress hívások repository-ja.
 class ScheduleRepository(
     private val api: ApiService = RetrofitClient.apiService
 ) {
 
+    // [Home Screen 11] Egy nap schedule-jainak lekérése.
     suspend fun getScheduleByDay(day: String): Result<List<ScheduleResponse>> = runCatching {
         api.getScheduleByDay(day).bodyOrThrow("Failed to load schedules")
     }
 
+    // [Schedule Details 9] Egy schedule lekérése azonosító alapján.
     suspend fun getScheduleById(id: Long): Result<ScheduleResponse> = runCatching {
         api.getScheduleById(id).bodyOrThrow("Failed to load schedule")
     }
 
+    // [Edit Notes 6] Részleges módosítás: a küldött mezők változnak (jegyzet, idők, státusz).
     suspend fun updateSchedule(id: Long, body: UpdateScheduleRequest): Result<ScheduleResponse> =
         runCatching {
             api.updateSchedule(id, body).bodyOrThrow("Failed to update schedule")
         }
 
+    // [Delete Schedule 6] Törlés; a válasznak nincs törzse (204).
     suspend fun deleteSchedule(id: Long): Result<Unit> = runCatching {
         api.deleteSchedule(id).requireSuccess("Failed to delete schedule")
     }
 
+    // [Create Schedule 40] Ismétlődő schedule-ok (repeatPattern + repeatDays = 30 nap).
     suspend fun createRecurringSchedule(
         habitId: Long,
         startTime: String,
@@ -51,6 +57,7 @@ class ScheduleRepository(
         ).bodyOrThrow("Failed to create schedule")
     }
 
+    // [Create Schedule 37] Meghatározott napokra ismétlődő schedule-ok (daysOfWeek + numberOfWeeks).
     suspend fun createWeekdaySchedule(
         habitId: Long,
         startTime: String,
@@ -73,6 +80,7 @@ class ScheduleRepository(
         ).bodyOrThrow("Failed to create schedule")
     }
 
+    // [Create Schedule 34] Egyszeri schedule létrehozása (CreateCustomScheduleRequest).
     suspend fun createCustomSchedule(
         habitId: Long,
         date: String,
@@ -93,6 +101,7 @@ class ScheduleRepository(
         ).bodyOrThrow("Failed to create schedule")
     }
 
+    // [Add Progress 6] Haladás létrehozása egy schedule-hoz.
     suspend fun createProgress(
         scheduleId: Long,
         date: String,

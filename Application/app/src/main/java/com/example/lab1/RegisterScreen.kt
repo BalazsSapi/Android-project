@@ -26,6 +26,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
+// [Register 3] A képernyő állapota: mezők, töltés, hiba, sikeres regisztráció.
 data class RegisterUiState(
     val username: String = "",
     val email: String = "",
@@ -36,10 +37,13 @@ data class RegisterUiState(
     val isRegistered: Boolean = false
 ) {
     // A két jelszó eltér (csak akkor jelezzük, ha a megerősítő mező már nem üres)
+    // [Register 4] A két jelszó eltér-e (csak ha a megerősítő mező már nem üres). Ez adja a piros keretet és a
+    //     hibaszöveget.
     val passwordMismatch: Boolean
         get() = confirmPassword.isNotEmpty() && password != confirmPassword
 }
 
+// [Register 5] A ViewModel: mezők kezelése, validálás, a regisztrációs hívás.
 class RegisterViewModel(application: Application) : AndroidViewModel(application) {
 
     private val repository = AuthRepository()
@@ -48,27 +52,33 @@ class RegisterViewModel(application: Application) : AndroidViewModel(application
     private val _uiState = MutableStateFlow(RegisterUiState())
     val uiState: StateFlow<RegisterUiState> = _uiState.asStateFlow()
 
+    // [Register 7] Felhasználónév változás.
     fun onUsernameChange(value: String) {
         _uiState.update { it.copy(username = value, error = null) }
     }
 
+    // [Register 8] Email változás.
     fun onEmailChange(value: String) {
         _uiState.update { it.copy(email = value, error = null) }
     }
 
+    // [Register 9] Jelszó változás.
     fun onPasswordChange(value: String) {
         _uiState.update { it.copy(password = value, error = null) }
     }
 
+    // [Register 10] Jelszó-megerősítés változás; közben a passwordMismatch azonnal újraszámolódik.
     fun onConfirmPasswordChange(value: String) {
         _uiState.update { it.copy(confirmPassword = value, error = null) }
     }
 
+    // [Register 14] A regisztráció menete: validálás, töltés indítása, hálózati hívás, siker vagy hiba.
     fun register() {
         val state = _uiState.value
         val username = state.username.trim()
         val email = state.email.trim()
 
+        // [Register 15] Kliens oldali validálás a küldés előtt; hibánál toast, nincs kérés.
         validate(username, email, state.password, state.confirmPassword)?.let { message ->
             _uiState.update { it.copy(error = message) }
             return
@@ -79,11 +89,13 @@ class RegisterViewModel(application: Application) : AndroidViewModel(application
         _uiState.update { it.copy(isLoading = true, error = null) }
 
         viewModelScope.launch {
+            // [Register 17] Hívás: AuthRepository.register -> AuthApi.signUp -> POST /auth/local/signup.
             repository.register(
                 username = username,
                 email = email,
                 password = state.password
             )
+                // [Register 20] Siker: a signup is session-t ad vissza, ezért a regisztráció után rögtön be vagyunk lépve.
                 .onSuccess { response ->
                     persistSession(response)
                     _uiState.update { it.copy(isLoading = false, isRegistered = true) }
@@ -99,6 +111,7 @@ class RegisterViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    // [Register 21] Tokenek és felhasználó mentése a SessionManager-be (ugyanaz, mint belépésnél).
     private fun persistSession(response: LoginResponse) {
         sessionManager.saveSession(
             accessToken = response.accessToken,
@@ -109,6 +122,8 @@ class RegisterViewModel(application: Application) : AndroidViewModel(application
         )
     }
 
+    // [Register 16] Szabályok: nem üres név és email, érvényes email, jelszó legalább 6 karakter, a két jelszó
+    //     egyezik.
     private fun validate(
         username: String,
         email: String,
@@ -124,15 +139,19 @@ class RegisterViewModel(application: Application) : AndroidViewModel(application
     }
 }
 
+// [Register 2] A Register képernyő: felhasználónév, email, jelszó és jelszó-megerősítés. Állapotot olvas,
+//     eseményt jelez.
 @Composable
 fun RegisterScreen(
     onRegisterSuccess: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: RegisterViewModel = viewModel()
 ) {
+    // [Register 6] Az állapot életciklus-tudatos gyűjtése.
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
+    // [Register 22] Siker után toast, majd az onRegisterSuccess hívás: a NavGraph a Home felé navigál.
     LaunchedEffect(uiState.isRegistered) {
         if (uiState.isRegistered) {
             Toast.makeText(context, "Sikeres regisztráció!", Toast.LENGTH_SHORT).show()
@@ -140,6 +159,7 @@ fun RegisterScreen(
         }
     }
 
+    // [Register 24] Hibaüzenet toast-ban (pl. a szerver visszautasítja a már létező emailt).
     LaunchedEffect(uiState.error) {
         uiState.error?.let { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() }
     }
@@ -181,6 +201,7 @@ fun RegisterScreen(
         Spacer(modifier = Modifier.height(16.dp))
 
         // Jelszó eltérés esetén mindkét mező piros keretet kap, a magyarázat a megerősítő mező alatt jelenik meg
+        // [Register 11] Jelszó mező: eltérés esetén piros keret (isError).
         OutlinedTextField(
             value = uiState.password,
             onValueChange = viewModel::onPasswordChange,
@@ -195,6 +216,7 @@ fun RegisterScreen(
 
         Spacer(modifier = Modifier.height(16.dp))
 
+        // [Register 12] Megerősítő mező: eltérés esetén piros keret és a hibaszöveg a mező alatt (supportingText).
         OutlinedTextField(
             value = uiState.confirmPassword,
             onValueChange = viewModel::onConfirmPasswordChange,
@@ -214,6 +236,7 @@ fun RegisterScreen(
 
         Spacer(modifier = Modifier.height(24.dp))
 
+        // [Register 13] Regisztráció gomb: viewModel.register(); töltés alatt tiltva.
         Button(
             onClick = viewModel::register,
             enabled = !uiState.isLoading,
